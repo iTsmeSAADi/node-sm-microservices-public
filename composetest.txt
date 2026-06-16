@@ -1,0 +1,165 @@
+services:
+  redis:
+    image: redis:7
+    ports:
+      - 6379:6379
+    networks:
+    - backend
+    restart: always
+    container_name: redis_service
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+  mongo:
+    image: mongo:7
+    restart: always
+    ports:
+      - 27017:27017
+    container_name: mongodb_service
+    networks:
+    - backend
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    restart: always
+    ports:
+      - 5672:5672
+      - 15672:15672
+    container_name: rabbitmq_service
+    networks: 
+    - backend
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend-api:
+    build: ./api-gateway
+    restart: always
+    container_name: api-gateway
+    depends_on:
+      - redis
+    ports:
+      - 3000:3000
+    environment:
+      PORT: 3000
+      NODE_ENV: dev
+      IDENTITY_SERVICE_URL: http://identity:3001
+      POST_SERVICE_URL: http://post:3002
+      MEDIA_SERVICE_URL: http://media:3003
+      SEARCH_SERVICE_URL: http://search:3004
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: JWT_SECRET
+
+  identity:
+    build: ./identity-service
+    container_name: identity_service
+    restart: always
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - 3001:3001
+    environment:
+      PORT: 3001
+      NODE_ENV: dev
+      MONGO_URI: mongodb://mongo:27017/identity
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: JWT_SECRET
+      RABBITMQ_URL: amqp://rabbitmq:5672
+
+  posts:
+    build: ./post-service
+    container_name: posts_service
+    restart: always
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - 3002:3002
+    environment:
+      PORT: 3002
+      NODE_ENV: dev
+      MONGO_URI: mongodb://mongo:27017/posts
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: JWT_SECRET
+      RABBITMQ_URL: amqp://rabbitmq:5672
+
+  media:
+    build: ./media-service
+    container_name: media_service
+    restart: always
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - 3003:3003
+    environment:
+      PORT: 3003
+      NODE_ENV: dev
+      MONGO_URI: mongodb://mongo:27017/media
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: JWT_SECRET
+      RABBITMQ_URL: amqp://rabbitmq:5672
+
+  search:
+    build: ./search-service
+    container_name: search_service
+    restart: always
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    ports:
+      - 3004:3004
+    environment:
+      PORT: 3004
+      NODE_ENV: dev
+      MONGO_URI: mongodb://mongo:27017/search
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: JWT_SECRET
+      RABBITMQ_URL: amqp://rabbitmq:5672
+
+volumes:
+  redis-data:
+  mongo-data:
+  rabbitmq-data:
+
+networks:
+  backend:
+    driver: bridge
+
+
+
+
+
+    
